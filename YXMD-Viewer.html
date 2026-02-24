@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YXMD Workflow Viewer</title>
+  <style>
+/* ===== Reset & Base ===== */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --bg: #0f1117;
+  --bg-surface: #1a1d27;
+  --bg-elevated: #242834;
+  --border: #2e3345;
+  --text: #e2e4ed;
+  --text-muted: #8b8fa3;
+  --accent: #6366f1;
+  --accent-hover: #818cf8;
+}
+
+html, body {
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* ===== Header ===== */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  height: 48px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+header h1 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.header-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.header-actions button {
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.header-actions button:hover {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+/* ===== Drop Zone ===== */
+.drop-zone {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.drop-zone.drag-over {
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.drop-zone-content {
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.drop-zone-content svg {
+  margin-bottom: 16px;
+  opacity: 0.4;
+}
+
+.drop-zone-content p {
+  font-size: 16px;
+  margin-bottom: 6px;
+}
+
+.drop-zone-content span {
+  font-size: 13px;
+  opacity: 0.6;
+}
+
+/* ===== Workspace ===== */
+main {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  position: relative;
+}
+
+#canvas-container {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  background:
+    radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+#connections-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+#nodes-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+/* ===== Nodes ===== */
+.node {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  background: var(--bg-surface);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: box-shadow 0.15s, border-color 0.15s;
+  user-select: none;
+  overflow: hidden;
+}
+
+.node:hover {
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
+}
+
+.node.selected {
+  box-shadow: 0 0 0 3px var(--accent);
+  border-color: var(--accent) !important;
+}
+
+.node-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-height: 56px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.node-body {
+  flex: 1;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+.node-label {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node-type {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  text-transform: capitalize;
+}
+
+/* ===== Anchors ===== */
+.anchor {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: var(--bg-elevated);
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.anchor-in {
+  left: -6px;
+}
+
+.anchor-out {
+  right: -6px;
+}
+
+/* ===== Connections ===== */
+.connection {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 2;
+  opacity: 0.5;
+}
+
+.connection-arrow {
+  fill: var(--text-muted);
+  opacity: 0.5;
+}
+
+/* ===== Detail Panel ===== */
+#detail-panel {
+  width: 320px;
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--bg-surface);
+  z-index: 1;
+}
+
+.panel-header h2 {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#btn-close-panel {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 20px;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 1;
+}
+
+#btn-close-panel:hover {
+  color: var(--text);
+}
+
+#panel-content {
+  padding: 12px 16px;
+}
+
+.detail-section {
+  margin-bottom: 16px;
+}
+
+.detail-section h3 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.detail-section table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.detail-section table td {
+  padding: 4px 0;
+  vertical-align: top;
+}
+
+.detail-section table td:first-child {
+  color: var(--text-muted);
+  width: 90px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+
+.detail-section table td:last-child {
+  word-break: break-all;
+}
+
+.detail-section code {
+  display: block;
+  background: var(--bg);
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  word-break: break-all;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+}
+
+.detail-section ul {
+  list-style: none;
+  padding: 0;
+}
+
+.detail-section ul li {
+  padding: 3px 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.detail-section ul li::before {
+  content: '\2192';
+  margin-right: 6px;
+  color: var(--text-muted);
+}
+
+.conn-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+/* Badge */
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.badge-input { background: rgba(59,130,246,0.15); color: #60a5fa; }
+.badge-output { background: rgba(16,185,129,0.15); color: #34d399; }
+.badge-browse { background: rgba(139,92,246,0.15); color: #a78bfa; }
+.badge-filter { background: rgba(245,158,11,0.15); color: #fbbf24; }
+.badge-sort { background: rgba(6,182,212,0.15); color: #22d3ee; }
+.badge-join { background: rgba(236,72,153,0.15); color: #f472b6; }
+.badge-formula { background: rgba(249,115,22,0.15); color: #fb923c; }
+.badge-macro { background: rgba(99,102,241,0.15); color: #818cf8; }
+.badge-aggregate { background: rgba(20,184,166,0.15); color: #2dd4bf; }
+.badge-sample { background: rgba(168,85,247,0.15); color: #c084fc; }
+.badge-unique { background: rgba(132,204,22,0.15); color: #a3e635; }
+.badge-transform { background: rgba(100,116,139,0.15); color: #94a3b8; }
+.badge-comment { background: rgba(156,163,175,0.15); color: #d1d5db; }
+.badge-spatial { background: rgba(14,165,233,0.15); color: #38bdf8; }
+
+/* Raw XML */
+.collapsible {
+  cursor: pointer;
+  user-select: none;
+}
+
+.collapsible .toggle-icon {
+  font-size: 10px;
+  display: inline-block;
+  transition: transform 0.15s;
+}
+
+.collapsible.open .toggle-icon {
+  transform: rotate(90deg);
+}
+
+.raw-xml {
+  background: var(--bg);
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 10px;
+  line-height: 1.5;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+/* ===== Footer ===== */
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  height: 32px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+/* ===== Utility ===== */
+.hidden {
+  display: none !important;
+}
+
+/* ===== Scrollbar ===== */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <h1>YXMD Viewer</h1>
+      <div class="header-actions">
+        <button id="btn-sample" title="Load sample workflow">Sample</button>
+        <button id="btn-zoom-in" title="Zoom in">+</button>
+        <button id="btn-zoom-out" title="Zoom out">&minus;</button>
+        <button id="btn-fit" title="Fit to view">Fit</button>
+      </div>
+    </header>
+
+    <div id="drop-zone" class="drop-zone">
+      <div class="drop-zone-content">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <p>Drop a <strong>.yxmd</strong> file here</p>
+        <span>or click to browse</span>
+        <input type="file" id="file-input" accept=".yxmd,.ymxd,.xml" hidden>
+      </div>
+    </div>
+
+    <main id="workspace" class="hidden">
+      <div id="canvas-container">
+        <svg id="connections-svg"></svg>
+        <div id="nodes-container"></div>
+      </div>
+
+      <aside id="detail-panel" class="hidden">
+        <div class="panel-header">
+          <h2 id="panel-title">Tool Details</h2>
+          <button id="btn-close-panel">&times;</button>
+        </div>
+        <div id="panel-content"></div>
+      </aside>
+    </main>
+
+    <footer>
+      <span id="status-text">No file loaded</span>
+      <span id="node-count"></span>
+    </footer>
+  </div>
+
+  <script>
+/**
+ * YXMD XML Parser
+ * Parses Alteryx workflow XML into a structured graph of nodes and connections.
+ */
+const YxmdParser = (() => {
+
+  function parse(xmlString) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(xmlString, 'text/xml');
+
+    const parseError = doc.querySelector('parsererror');
+    if (parseError) {
+      throw new Error('Invalid XML: ' + parseError.textContent.slice(0, 200));
+    }
+
+    const root = doc.documentElement;
+    const version = root.getAttribute('yxmdVer') || 'unknown';
+
+    const nodes = parseNodes(root);
+    const connections = parseConnections(root);
+    const properties = parseProperties(root);
+
+    return { version, nodes, connections, properties };
+  }
+
+  function parseNodes(root) {
+    const nodes = [];
+    const nodeEls = root.querySelectorAll('Nodes > Node');
+
+    nodeEls.forEach(nodeEl => {
+      const id = nodeEl.getAttribute('ToolID');
+      const guiSettings = nodeEl.querySelector('GuiSettings');
+      const engineDll = nodeEl.querySelector('EngineSettings')
+        ? nodeEl.querySelector('EngineSettings').getAttribute('EngineDll') || ''
+        : '';
+
+      let plugin = guiSettings ? guiSettings.getAttribute('Plugin') || '' : '';
+      let toolType = classifyTool(plugin, engineDll);
+
+      // Position
+      const posEl = guiSettings ? guiSettings.querySelector('Position') : null;
+      const x = posEl ? parseFloat(posEl.getAttribute('x')) || 0 : 0;
+      const y = posEl ? parseFloat(posEl.getAttribute('y')) || 0 : 0;
+
+      // Annotation
+      const annotEl = nodeEl.querySelector('Properties > Annotation');
+      let annotation = '';
+      if (annotEl) {
+        const nameEl = annotEl.querySelector('Name');
+        const defaultEl = annotEl.querySelector('DefaultAnnotationText');
+        annotation = (nameEl && nameEl.textContent.trim())
+          || (defaultEl && defaultEl.textContent.trim())
+          || '';
+      }
+
+      // Configuration summary
+      const configEl = nodeEl.querySelector('Properties > Configuration');
+      const config = configEl ? summarizeConfig(configEl) : {};
+
+      // Macro path
+      const macroEl = nodeEl.querySelector('Properties > MacroCustomFullPath');
+      const macro = macroEl ? macroEl.textContent.trim() : '';
+
+      nodes.push({
+        id,
+        plugin,
+        toolType,
+        x,
+        y,
+        annotation,
+        config,
+        macro,
+        engineDll,
+        rawXml: nodeEl.outerHTML
+      });
+    });
+
+    return nodes;
+  }
+
+  function parseConnections(root) {
+    const connections = [];
+    const connEls = root.querySelectorAll('Connections > Connection');
+
+    connEls.forEach(connEl => {
+      const origin = connEl.querySelector('Origin');
+      const dest = connEl.querySelector('Destination');
+      if (!origin || !dest) return;
+
+      connections.push({
+        sourceId: origin.getAttribute('ToolID'),
+        sourceAnchor: origin.getAttribute('Connection') || 'Output',
+        targetId: dest.getAttribute('ToolID'),
+        targetAnchor: dest.getAttribute('Connection') || 'Input'
+      });
+    });
+
+    return connections;
+  }
+
+  function parseProperties(root) {
+    const props = {};
+    const metaEl = root.querySelector('Properties > MetaInfo');
+    if (metaEl) {
+      for (const child of metaEl.children) {
+        props[child.tagName] = child.textContent.trim();
+      }
+    }
+    return props;
+  }
+
+  function classifyTool(plugin, engineDll) {
+    const p = (plugin + ' ' + engineDll).toLowerCase();
+    if (p.includes('dbfileinput') || p.includes('input')) return 'input';
+    if (p.includes('dbfileoutput') || p.includes('output') || p.includes('render')) return 'output';
+    if (p.includes('browse')) return 'browse';
+    if (p.includes('filter') || p.includes('select')) return 'filter';
+    if (p.includes('sort')) return 'sort';
+    if (p.includes('join') || p.includes('union') || p.includes('append')) return 'join';
+    if (p.includes('formula') || p.includes('multirow') || p.includes('generate')) return 'formula';
+    if (p.includes('macro') || p.includes('.yxmc')) return 'macro';
+    if (p.includes('summarize') || p.includes('crosstab') || p.includes('aggregate')) return 'aggregate';
+    if (p.includes('sample') || p.includes('random')) return 'sample';
+    if (p.includes('unique') || p.includes('distinct')) return 'unique';
+    if (p.includes('comment') || p.includes('text')) return 'comment';
+    if (p.includes('spatial') || p.includes('map')) return 'spatial';
+    return 'transform';
+  }
+
+  function summarizeConfig(configEl) {
+    const summary = {};
+    const walk = (el, prefix) => {
+      if (el.children.length === 0) {
+        const key = prefix || el.tagName;
+        const val = el.textContent.trim();
+        if (val) summary[key] = val.length > 200 ? val.slice(0, 200) + '...' : val;
+      } else {
+        for (const child of el.children) {
+          const newPrefix = prefix ? prefix + '.' + child.tagName : child.tagName;
+          walk(child, newPrefix);
+        }
+      }
+    };
+    // Collect attributes too
+    for (const attr of configEl.attributes) {
+      summary['@' + attr.name] = attr.value;
+    }
+    walk(configEl, '');
+    return summary;
+  }
+
+  return { parse };
+})();
+  </script>
+
+  <script>
+/**
+ * Workflow Renderer
+ * Renders parsed YXMD workflow as interactive nodes and connections on a canvas.
+ */
+const Renderer = (() => {
+
+  const NODE_W = 160;
+  const NODE_H = 60;
+  const PADDING = 40;
+
+  let scale = 1;
+  let offsetX = 0;
+  let offsetY = 0;
+  let isPanning = false;
+  let panStartX = 0;
+  let panStartY = 0;
+
+  let nodesContainer;
+  let svgEl;
+  let canvasContainer;
+  let workflow = null;
+  let selectedNodeId = null;
+  let onNodeSelect = null;
+
+  const TOOL_ICONS = {
+    input:     '{ }',
+    output:    '[ ]',
+    browse:    '\u25A3',
+    filter:    '\u25C7',
+    sort:      '\u2195',
+    join:      '\u2A1D',
+    formula:   'fx',
+    macro:     '\u2699',
+    aggregate: '\u03A3',
+    sample:    '%',
+    unique:    '!',
+    comment:   '#',
+    spatial:   '\u2316',
+    transform: '\u21C4'
+  };
+
+  const TOOL_COLORS = {
+    input:     '#3b82f6',
+    output:    '#10b981',
+    browse:    '#8b5cf6',
+    filter:    '#f59e0b',
+    sort:      '#06b6d4',
+    join:      '#ec4899',
+    formula:   '#f97316',
+    macro:     '#6366f1',
+    aggregate: '#14b8a6',
+    sample:    '#a855f7',
+    unique:    '#84cc16',
+    comment:   '#9ca3af',
+    spatial:   '#0ea5e9',
+    transform: '#64748b'
+  };
+
+  function init(container, svg, nodesDiv, selectCallback) {
+    canvasContainer = container;
+    svgEl = svg;
+    nodesContainer = nodesDiv;
+    onNodeSelect = selectCallback;
+    setupPanZoom();
+  }
+
+  function render(wf) {
+    workflow = wf;
+    nodesContainer.innerHTML = '';
+    selectedNodeId = null;
+
+    // Auto-layout if positions are all zero
+    const allZero = wf.nodes.every(n => n.x === 0 && n.y === 0);
+    if (allZero) {
+      autoLayout(wf);
+    }
+
+    // Render nodes
+    wf.nodes.forEach(node => {
+      const el = createNodeElement(node);
+      nodesContainer.appendChild(el);
+    });
+
+    drawConnections();
+    fitToView();
+  }
+
+  function createNodeElement(node) {
+    const el = document.createElement('div');
+    el.className = 'node';
+    el.dataset.id = node.id;
+    el.style.left = node.x + 'px';
+    el.style.top = node.y + 'px';
+    el.style.width = NODE_W + 'px';
+
+    const color = TOOL_COLORS[node.toolType] || TOOL_COLORS.transform;
+    el.style.borderColor = color;
+
+    const icon = TOOL_ICONS[node.toolType] || '\u21C4';
+    const label = node.annotation || shortPluginName(node.plugin) || 'Tool ' + node.id;
+
+    el.innerHTML = `
+      <div class="node-icon" style="background:${color}">${icon}</div>
+      <div class="node-body">
+        <div class="node-label" title="${escHtml(label)}">${escHtml(label)}</div>
+        <div class="node-type">${escHtml(node.toolType)} #${node.id}</div>
+      </div>
+    `;
+
+    // Input/output anchors
+    const inputAnchor = document.createElement('div');
+    inputAnchor.className = 'anchor anchor-in';
+    el.appendChild(inputAnchor);
+
+    const outputAnchor = document.createElement('div');
+    outputAnchor.className = 'anchor anchor-out';
+    el.appendChild(outputAnchor);
+
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectNode(node.id);
+    });
+
+    return el;
+  }
+
+  function selectNode(id) {
+    // Deselect previous
+    const prev = nodesContainer.querySelector('.node.selected');
+    if (prev) prev.classList.remove('selected');
+
+    if (selectedNodeId === id) {
+      selectedNodeId = null;
+      if (onNodeSelect) onNodeSelect(null);
+      return;
+    }
+
+    selectedNodeId = id;
+    const el = nodesContainer.querySelector(`.node[data-id="${id}"]`);
+    if (el) el.classList.add('selected');
+
+    const node = workflow.nodes.find(n => n.id === id);
+    if (onNodeSelect) onNodeSelect(node);
+  }
+
+  function drawConnections() {
+    svgEl.innerHTML = '';
+
+    if (!workflow) return;
+
+    const nodeMap = {};
+    workflow.nodes.forEach(n => {
+      nodeMap[n.id] = n;
+    });
+
+    workflow.connections.forEach(conn => {
+      const src = nodeMap[conn.sourceId];
+      const tgt = nodeMap[conn.targetId];
+      if (!src || !tgt) return;
+
+      const x1 = src.x + NODE_W;
+      const y1 = src.y + NODE_H / 2;
+      const x2 = tgt.x;
+      const y2 = tgt.y + NODE_H / 2;
+
+      const dx = Math.abs(x2 - x1) * 0.5;
+
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`);
+      path.setAttribute('class', 'connection');
+      path.setAttribute('data-source', conn.sourceId);
+      path.setAttribute('data-target', conn.targetId);
+
+      // Arrow
+      const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      const ax = x2 - 6;
+      arrow.setAttribute('points', `${x2},${y2} ${ax},${y2 - 4} ${ax},${y2 + 4}`);
+      arrow.setAttribute('class', 'connection-arrow');
+
+      svgEl.appendChild(path);
+      svgEl.appendChild(arrow);
+    });
+
+    // Update SVG viewBox to match content
+    updateSvgSize();
+  }
+
+  function updateSvgSize() {
+    if (!workflow || workflow.nodes.length === 0) return;
+
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    workflow.nodes.forEach(n => {
+      minX = Math.min(minX, n.x);
+      minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + NODE_W);
+      maxY = Math.max(maxY, n.y + NODE_H);
+    });
+
+    const w = maxX - minX + PADDING * 2;
+    const h = maxY - minY + PADDING * 2;
+
+    svgEl.style.width = w + 'px';
+    svgEl.style.height = h + 'px';
+    nodesContainer.style.width = w + 'px';
+    nodesContainer.style.height = h + 'px';
+  }
+
+  function autoLayout(wf) {
+    // Simple left-to-right topological layout
+    const adjacency = {};
+    const inDegree = {};
+
+    wf.nodes.forEach(n => {
+      adjacency[n.id] = [];
+      inDegree[n.id] = 0;
+    });
+
+    wf.connections.forEach(c => {
+      if (adjacency[c.sourceId]) {
+        adjacency[c.sourceId].push(c.targetId);
+      }
+      if (inDegree[c.targetId] !== undefined) {
+        inDegree[c.targetId]++;
+      }
+    });
+
+    // BFS topological sort
+    const queue = [];
+    const levels = {};
+
+    Object.keys(inDegree).forEach(id => {
+      if (inDegree[id] === 0) {
+        queue.push(id);
+        levels[id] = 0;
+      }
+    });
+
+    while (queue.length > 0) {
+      const id = queue.shift();
+      const neighbors = adjacency[id] || [];
+      neighbors.forEach(nid => {
+        inDegree[nid]--;
+        levels[nid] = Math.max(levels[nid] || 0, (levels[id] || 0) + 1);
+        if (inDegree[nid] === 0) {
+          queue.push(nid);
+        }
+      });
+    }
+
+    // Assign any unvisited nodes
+    wf.nodes.forEach(n => {
+      if (levels[n.id] === undefined) levels[n.id] = 0;
+    });
+
+    // Group by level
+    const groups = {};
+    wf.nodes.forEach(n => {
+      const lvl = levels[n.id];
+      if (!groups[lvl]) groups[lvl] = [];
+      groups[lvl].push(n);
+    });
+
+    const gapX = NODE_W + 80;
+    const gapY = NODE_H + 40;
+
+    Object.keys(groups).forEach(lvl => {
+      const col = parseInt(lvl);
+      groups[lvl].forEach((node, row) => {
+        node.x = PADDING + col * gapX;
+        node.y = PADDING + row * gapY;
+      });
+    });
+  }
+
+  function fitToView() {
+    if (!workflow || workflow.nodes.length === 0) return;
+
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    workflow.nodes.forEach(n => {
+      minX = Math.min(minX, n.x);
+      minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + NODE_W);
+      maxY = Math.max(maxY, n.y + NODE_H);
+    });
+
+    const contentW = maxX - minX + PADDING * 2;
+    const contentH = maxY - minY + PADDING * 2;
+    const containerW = canvasContainer.clientWidth;
+    const containerH = canvasContainer.clientHeight;
+
+    scale = Math.min(containerW / contentW, containerH / contentH, 1.5);
+    offsetX = (containerW - contentW * scale) / 2 - minX * scale + PADDING * scale;
+    offsetY = (containerH - contentH * scale) / 2 - minY * scale + PADDING * scale;
+
+    applyTransform();
+  }
+
+  function applyTransform() {
+    const inner = canvasContainer.querySelector('#connections-svg');
+    const nodes = canvasContainer.querySelector('#nodes-container');
+    const t = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+    inner.style.transform = t;
+    nodes.style.transform = t;
+  }
+
+  function setupPanZoom() {
+    canvasContainer.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? 0.9 : 1.1;
+      const rect = canvasContainer.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      offsetX = mx - (mx - offsetX) * delta;
+      offsetY = my - (my - offsetY) * delta;
+      scale *= delta;
+      scale = Math.max(0.1, Math.min(3, scale));
+
+      applyTransform();
+    }, { passive: false });
+
+    canvasContainer.addEventListener('mousedown', (e) => {
+      if (e.target === canvasContainer || e.target === svgEl) {
+        isPanning = true;
+        panStartX = e.clientX - offsetX;
+        panStartY = e.clientY - offsetY;
+        canvasContainer.style.cursor = 'grabbing';
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isPanning) return;
+      offsetX = e.clientX - panStartX;
+      offsetY = e.clientY - panStartY;
+      applyTransform();
+    });
+
+    window.addEventListener('mouseup', () => {
+      isPanning = false;
+      if (canvasContainer) canvasContainer.style.cursor = 'grab';
+    });
+
+    // Click on canvas to deselect
+    canvasContainer.addEventListener('click', (e) => {
+      if (e.target === canvasContainer || e.target === svgEl || e.target === nodesContainer) {
+        selectNode(selectedNodeId);
+      }
+    });
+  }
+
+  function zoomIn() {
+    scale = Math.min(scale * 1.2, 3);
+    applyTransform();
+  }
+
+  function zoomOut() {
+    scale = Math.max(scale / 1.2, 0.1);
+    applyTransform();
+  }
+
+  function shortPluginName(plugin) {
+    if (!plugin) return '';
+    const parts = plugin.split('.');
+    return parts[parts.length - 1] || plugin;
+  }
+
+  function escHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  return { init, render, fitToView, zoomIn, zoomOut };
+})();
+  </script>
+
+  <script>
+/**
+ * YXMD Viewer - Main Application
+ */
+(function () {
+  const dropZone = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+  const workspace = document.getElementById('workspace');
+  const detailPanel = document.getElementById('detail-panel');
+  const panelTitle = document.getElementById('panel-title');
+  const panelContent = document.getElementById('panel-content');
+  const statusText = document.getElementById('status-text');
+  const nodeCount = document.getElementById('node-count');
+
+  // Initialize renderer
+  Renderer.init(
+    document.getElementById('canvas-container'),
+    document.getElementById('connections-svg'),
+    document.getElementById('nodes-container'),
+    showNodeDetails
+  );
+
+  // --- File handling ---
+  dropZone.addEventListener('click', () => fileInput.click());
+
+  dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+  });
+
+  dropZone.addEventListener('dragleave', () => {
+    dropZone.classList.remove('drag-over');
+  });
+
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) loadFile(file);
+  });
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    if (file) loadFile(file);
+  });
+
+  function loadFile(file) {
+    statusText.textContent = 'Loading ' + file.name + '...';
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        processXml(e.target.result, file.name);
+      } catch (err) {
+        statusText.textContent = 'Error: ' + err.message;
+        console.error(err);
+      }
+    };
+    reader.onerror = () => {
+      statusText.textContent = 'Failed to read file.';
+    };
+    reader.readAsText(file);
+  }
+
+  function processXml(xmlString, fileName) {
+    const wf = YxmdParser.parse(xmlString);
+
+    dropZone.classList.add('hidden');
+    workspace.classList.remove('hidden');
+    detailPanel.classList.add('hidden');
+
+    Renderer.render(wf);
+
+    statusText.textContent = fileName + ' (v' + wf.version + ')';
+    nodeCount.textContent = wf.nodes.length + ' tools, ' + wf.connections.length + ' connections';
+
+    // Store for detail panel
+    window.__currentWorkflow = wf;
+  }
+
+  // --- Detail panel ---
+  function showNodeDetails(node) {
+    if (!node) {
+      detailPanel.classList.add('hidden');
+      return;
+    }
+
+    detailPanel.classList.remove('hidden');
+    panelTitle.textContent = node.annotation || shortPlugin(node.plugin) || 'Tool #' + node.id;
+
+    let html = '';
+    html += `<div class="detail-section">
+      <h3>General</h3>
+      <table>
+        <tr><td>ID</td><td>${node.id}</td></tr>
+        <tr><td>Type</td><td><span class="badge badge-${node.toolType}">${node.toolType}</span></td></tr>
+        <tr><td>Plugin</td><td>${esc(node.plugin || 'N/A')}</td></tr>
+        <tr><td>Position</td><td>(${node.x}, ${node.y})</td></tr>
+      </table>
+    </div>`;
+
+    if (node.macro) {
+      html += `<div class="detail-section">
+        <h3>Macro</h3>
+        <code>${esc(node.macro)}</code>
+      </div>`;
+    }
+
+    if (node.annotation) {
+      html += `<div class="detail-section">
+        <h3>Annotation</h3>
+        <p>${esc(node.annotation)}</p>
+      </div>`;
+    }
+
+    // Configuration
+    const configKeys = Object.keys(node.config);
+    if (configKeys.length > 0) {
+      html += `<div class="detail-section">
+        <h3>Configuration</h3>
+        <table>`;
+      configKeys.forEach(key => {
+        html += `<tr><td>${esc(key)}</td><td>${esc(node.config[key])}</td></tr>`;
+      });
+      html += `</table></div>`;
+    }
+
+    // Connections
+    const wf = window.__currentWorkflow;
+    if (wf) {
+      const incoming = wf.connections.filter(c => c.targetId === node.id);
+      const outgoing = wf.connections.filter(c => c.sourceId === node.id);
+
+      if (incoming.length > 0 || outgoing.length > 0) {
+        html += `<div class="detail-section"><h3>Connections</h3>`;
+        if (incoming.length > 0) {
+          html += '<p class="conn-label">Inputs:</p><ul>';
+          incoming.forEach(c => {
+            const src = wf.nodes.find(n => n.id === c.sourceId);
+            const name = src ? (src.annotation || shortPlugin(src.plugin) || 'Tool #' + src.id) : '#' + c.sourceId;
+            html += `<li>${esc(name)} (${esc(c.sourceAnchor)})</li>`;
+          });
+          html += '</ul>';
+        }
+        if (outgoing.length > 0) {
+          html += '<p class="conn-label">Outputs:</p><ul>';
+          outgoing.forEach(c => {
+            const tgt = wf.nodes.find(n => n.id === c.targetId);
+            const name = tgt ? (tgt.annotation || shortPlugin(tgt.plugin) || 'Tool #' + tgt.id) : '#' + c.targetId;
+            html += `<li>${esc(name)} (${esc(c.targetAnchor)})</li>`;
+          });
+          html += '</ul>';
+        }
+        html += '</div>';
+      }
+    }
+
+    // Raw XML toggle
+    html += `<div class="detail-section">
+      <h3 class="collapsible" onclick="this.classList.toggle('open');this.nextElementSibling.classList.toggle('hidden')">
+        Raw XML <span class="toggle-icon">&#9654;</span>
+      </h3>
+      <pre class="raw-xml hidden">${esc(formatXml(node.rawXml))}</pre>
+    </div>`;
+
+    panelContent.innerHTML = html;
+  }
+
+  document.getElementById('btn-close-panel').addEventListener('click', () => {
+    detailPanel.classList.add('hidden');
+  });
+
+  // --- Header buttons ---
+  document.getElementById('btn-zoom-in').addEventListener('click', () => Renderer.zoomIn());
+  document.getElementById('btn-zoom-out').addEventListener('click', () => Renderer.zoomOut());
+  document.getElementById('btn-fit').addEventListener('click', () => Renderer.fitToView());
+  document.getElementById('btn-sample').addEventListener('click', loadSample);
+
+  // --- Sample workflow ---
+  function loadSample() {
+    const xml = `<?xml version="1.0"?>
+<AlteryxDocument yxmdVer="2024.1">
+  <Nodes>
+    <Node ToolID="1">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="54" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="19" SearchSubDirs="False" RecordLimit="">customers.csv</File>
+        </Configuration>
+        <Annotation>
+          <Name>Input: customers.csv</Name>
+          <DefaultAnnotationText>customers.csv</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+      <EngineSettings EngineDll="AlteryxBasePluginsEngine.dll" EngineDllEntryPoint="AlteryxDbFileInput" />
+    </Node>
+    <Node ToolID="2">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Filter.Filter">
+        <Position x="294" y="54" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Expression>[Status] = "Active"</Expression>
+          <Mode>Simple</Mode>
+        </Configuration>
+        <Annotation>
+          <Name>Filter Active</Name>
+          <DefaultAnnotationText>[Status] = "Active"</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+      <EngineSettings EngineDll="AlteryxBasePluginsEngine.dll" EngineDllEntryPoint="AlteryxFilter" />
+    </Node>
+    <Node ToolID="3">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Formula.Formula">
+        <Position x="534" y="54" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <FormulaFields>
+            <FormulaField Expression="[FirstName] + ' ' + [LastName]" Field="FullName" Type="V_String" Size="100" />
+            <FormulaField Expression="DateTimeDiff([JoinDate], DateTimeNow(), 'days')" Field="DaysSinceJoin" Type="Int32" Size="4" />
+          </FormulaFields>
+        </Configuration>
+        <Annotation>
+          <Name>Calculate Fields</Name>
+          <DefaultAnnotationText>FullName, DaysSinceJoin</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+      <EngineSettings EngineDll="AlteryxBasePluginsEngine.dll" EngineDllEntryPoint="AlteryxFormula" />
+    </Node>
+    <Node ToolID="4">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Sort.Sort">
+        <Position x="774" y="54" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <SortInfo locale="0">
+            <Field field="DaysSinceJoin" order="Descending" />
+          </SortInfo>
+        </Configuration>
+        <Annotation>
+          <Name>Sort by Tenure</Name>
+          <DefaultAnnotationText>DaysSinceJoin - Descending</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+      <EngineSettings EngineDll="AlteryxBasePluginsEngine.dll" EngineDllEntryPoint="AlteryxSort" />
+    </Node>
+    <Node ToolID="5">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="198" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <File OutputFileName="" FileFormat="19" SearchSubDirs="False" RecordLimit="">orders.csv</File>
+        </Configuration>
+        <Annotation>
+          <Name>Input: orders.csv</Name>
+          <DefaultAnnotationText>orders.csv</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+      <EngineSettings EngineDll="AlteryxBasePluginsEngine.dll" EngineDllEntryPoint="AlteryxDbFileInput" />
+    </Node>
+    <Node ToolID="6">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.AlteryxSummarize.AlteryxSummarize">
+        <Position x="294" y="198" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <SummarizeFields>
+            <SummarizeField field="CustomerID" action="GroupBy" />
+            <SummarizeField field="OrderTotal" action="Sum" rename="TotalSpent" />
+            <SummarizeField field="OrderID" action="Count" rename="OrderCount" />
+          </SummarizeFields>
+        </Configuration>
+        <Annotation>
+          <Name>Summarize Orders</Name>
+          <DefaultAnnotationText>GroupBy: CustomerID; Sum: OrderTotal; Count: OrderID</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+      <EngineSettings EngineDll="AlteryxBasePluginsEngine.dll" EngineDllEntryPoint="AlteryxSummarize" />
+    </Node>
+    <Node ToolID="7">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Join.Join">
+        <Position x="774" y="198" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <JoinByRecordPos>False</JoinByRecordPos>
+          <JoinFields>
+            <JoinField RightField="CustomerID" LeftField="CustomerID" />
+          </JoinFields>
+        </Configuration>
+        <Annotation>
+          <Name>Join Customer + Orders</Name>
+          <DefaultAnnotationText>Join on CustomerID</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+      <EngineSettings EngineDll="AlteryxBasePluginsEngine.dll" EngineDllEntryPoint="AlteryxJoin" />
+    </Node>
+    <Node ToolID="8">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileOutput.DbFileOutput">
+        <Position x="1014" y="198" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <File FileFormat="19" MaxRecords="">customer_report.csv</File>
+        </Configuration>
+        <Annotation>
+          <Name>Output: customer_report.csv</Name>
+          <DefaultAnnotationText>customer_report.csv</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+      <EngineSettings EngineDll="AlteryxBasePluginsEngine.dll" EngineDllEntryPoint="AlteryxDbFileOutput" />
+    </Node>
+    <Node ToolID="9">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Browse.Browse">
+        <Position x="1014" y="54" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <TempFile>C:\\temp\\browse.yxdb</TempFile>
+        </Configuration>
+        <Annotation>
+          <Name>Browse Results</Name>
+        </Annotation>
+      </Properties>
+      <EngineSettings EngineDll="AlteryxBasePluginsEngine.dll" EngineDllEntryPoint="AlteryxBrowse" />
+    </Node>
+  </Nodes>
+  <Connections>
+    <Connection>
+      <Origin ToolID="1" Connection="Output" />
+      <Destination ToolID="2" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="2" Connection="True" />
+      <Destination ToolID="3" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="3" Connection="Output" />
+      <Destination ToolID="4" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="4" Connection="Output" />
+      <Destination ToolID="7" Connection="Left" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="5" Connection="Output" />
+      <Destination ToolID="6" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="6" Connection="Output" />
+      <Destination ToolID="7" Connection="Right" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="7" Connection="Join" />
+      <Destination ToolID="8" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="7" Connection="Join" />
+      <Destination ToolID="9" Connection="Input" />
+    </Connection>
+  </Connections>
+  <Properties>
+    <MetaInfo>
+      <Name>Customer Report Workflow</Name>
+      <Description>Joins customer data with order summaries to create a report</Description>
+      <Author>Sample</Author>
+    </MetaInfo>
+  </Properties>
+</AlteryxDocument>`;
+
+    try {
+      processXml(xml, 'sample-workflow.yxmd');
+    } catch (err) {
+      statusText.textContent = 'Error loading sample: ' + err.message;
+    }
+  }
+
+  // --- Utilities ---
+  function shortPlugin(plugin) {
+    if (!plugin) return '';
+    const parts = plugin.split('.');
+    return parts[parts.length - 1] || plugin;
+  }
+
+  function esc(str) {
+    const el = document.createElement('span');
+    el.textContent = str || '';
+    return el.innerHTML;
+  }
+
+  function formatXml(xml) {
+    let formatted = '';
+    let indent = 0;
+    xml.split(/>\s*</).forEach((node, i) => {
+      if (node.match(/^\/\w/)) indent--;
+      formatted += '  '.repeat(Math.max(indent, 0));
+      formatted += (i > 0 ? '<' : '') + node + (i < xml.split(/>\s*</).length - 1 ? '>' : '') + '\n';
+      if (node.match(/^<?\w[^>]*[^/]$/) && !node.startsWith('?')) indent++;
+    });
+    return formatted.trim();
+  }
+})();
+  </script>
+</body>
+</html>
